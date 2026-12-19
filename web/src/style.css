@@ -1,0 +1,13 @@
+:root { font-family: system-ui, sans-serif; color: #1d1d1f; background: #f5f5f7; }
+main { max-width: 440px; margin: 48px auto; background: #fff; padding: 28px; border-radius: 12px; box-shadow: 0 2px 12px #0001; }
+h1 { margin: 0; } .sub { color: #666; margin-top: 4px; }
+form { display: grid; gap: 12px; margin-top: 16px; }
+label { display: grid; gap: 4px; font-size: 14px; } label.check { display: flex; gap: 8px; align-items: center; }
+input { padding: 8px 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 15px; }
+button { padding: 10px; border: 0; border-radius: 6px; background: #0b57d0; color: #fff; font-size: 15px; cursor: pointer; }
+fieldset { border: 1px dashed #b26b00; border-radius: 8px; display: grid; gap: 8px; }
+legend { color: #b26b00; font-size: 13px; }
+.presets { display: flex; gap: 6px; flex-wrap: wrap; } .presets button { background: #eee; color: #333; padding: 4px 8px; font-size: 13px; }
+.result { margin-top: 20px; padding: 14px; border-radius: 8px; }
+.result.allow { background: #e6f4ea; } .result.challenge { background: #fef7e0; } .result.block, .result.error { background: #fce8e6; }
+.result h2 { margin: 0 0 6px; font-size: 18px; } table { font-size: 13px; } td { padding: 2px 8px; }

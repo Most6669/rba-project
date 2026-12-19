@@ -1,0 +1,250 @@
+{
+ "rows": 31269264,
+ "successful": 12541442,
+ "ato_rows": 141,
+ "ato_users": 138,
+ "ato_successful": 140,
+ "ato_attack_ip": 77,
+ "secs": 246,
+ "ato_distinct_tuples": 38,
+ "ato_top_tuples": [
+  {
+   "browser": "Chrome 79.0.3945.192.218",
+   "os": "Mac OS X 10.14.6",
+   "device": "desktop",
+   "ato": 88,
+   "all_rows": 4218,
+   "lift": 4626.735187595211
+  },
+  {
+   "browser": "Chrome 79.0.3945.192.205",
+   "os": "Mac OS X 10.14.6",
+   "device": "desktop",
+   "ato": 9,
+   "all_rows": 22616,
+   "lift": 88.25214308830502
+  },
+  {
+   "browser": "Chrome Mobile 81.0.4044.1950",
+   "os": "Android 5.5.1",
+   "device": "mobile",
+   "ato": 6,
+   "all_rows": 735,
+   "lift": 1810.3496309161962
+  },
+  {
+   "browser": "Chrome Mobile 81.0.4044.1934",
+   "os": "iOS 11.2.6",
+   "device": "mobile",
+   "ato": 2,
+   "all_rows": 97031,
+   "lift": 4.571071714961899
+  },
+  {
+   "browser": "Chrome 69.0.3497.17.20",
+   "os": "Mac OS X 10.14.6",
+   "device": "desktop",
+   "ato": 2,
+   "all_rows": 269885,
+   "lift": 1.6434246422530636
+  },
+  {
+   "browser": "Chrome 79.0.3945.192.198",
+   "os": "Mac OS X 10.14.6",
+   "device": "desktop",
+   "ato": 2,
+   "all_rows": 27279,
+   "lift": 16.25923456044826
+  },
+  {
+   "browser": "Chrome 71.0.3578.40.50",
+   "os": "Chrome OS 5978.98.0",
+   "device": "desktop",
+   "ato": 1,
+   "all_rows": 371,
+   "lift": 597.7569536044044
+  },
+  {
+   "browser": "Android 2.3.6",
+   "os": "iOS 8.2",
+   "device": "mobile",
+   "ato": 1,
+   "all_rows": 13951,
+   "lift": 15.896195956363991
+  }
+ ],
+ "ato_distinct_ua_strings": 38,
+ "ato_top_ua": [
+  {
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.192.218.117 Safa",
+   "ato": 88,
+   "all_rows": 1028
+  },
+  {
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.192.205.88 Safar",
+   "ato": 9,
+   "all_rows": 818
+  },
+  {
+   "ua": "Mozilla/5.0 (Linux; Android 5.5.1; CHM-U01) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/81.0.4044.1950.138 Mobile Safa",
+   "ato": 6,
+   "all_rows": 119
+  },
+  {
+   "ua": "Mozilla/5.0  (iPhone; CPU iPhone OS 11_2_6 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko Chrome/81.0.4044.1934.13",
+   "ato": 2,
+   "all_rows": 425
+  },
+  {
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.17.20.92 Safari/",
+   "ato": 2,
+   "all_rows": 54180
+  }
+ ],
+ "ato_rows_with_ua_shared_by_other_ato": 109,
+ "ato_countries": [
+  [
+   "RO",
+   79
+  ],
+  [
+   "NO",
+   10
+  ],
+  [
+   "BR",
+   9
+  ],
+  [
+   "ID",
+   9
+  ],
+  [
+   "CA",
+   9
+  ],
+  [
+   "IT",
+   7
+  ],
+  [
+   "DK",
+   5
+  ],
+  [
+   "CL",
+   3
+  ]
+ ],
+ "ato_asns": [
+  [
+   "206801",
+   18
+  ],
+  [
+   "197175",
+   16
+  ],
+  [
+   "62350",
+   15
+  ],
+  [
+   "197475",
+   7
+  ],
+  [
+   "3280",
+   7
+  ],
+  [
+   "61353",
+   7
+  ],
+  [
+   "41560",
+   5
+  ],
+  [
+   "266130",
+   4
+  ]
+ ],
+ "ato_distinct_asn": 46,
+ "ato_distinct_ip": 111,
+ "implausible_os_browser_share_all": 0.2787283064929191,
+ "implausible_os_browser_share_ato": 0.05673758865248227,
+ "top_implausible_pairs": [
+  [
+   "chrome mobile on ios",
+   7176404
+  ],
+  [
+   "android on ios",
+   1126457
+  ],
+  [
+   "chrome mobile on windows",
+   348644
+  ],
+  [
+   "safari on android",
+   33067
+  ],
+  [
+   "android on windows",
+   15423
+  ],
+  [
+   "ie on ios",
+   8909
+  ],
+  [
+   "safari on windows",
+   4679
+  ],
+  [
+   "samsung internet on ios",
+   1384
+  ]
+ ],
+ "browser_version_parts_all": {
+  "1": 60299,
+  "2": 2984778,
+  "3": 9777929,
+  "4": 14596329,
+  "5": 3849929
+ },
+ "browser_version_parts_ato": {
+  "3": 6,
+  "4": 24,
+  "5": 111
+ },
+ "month_all": {
+  "2020-02": 2004450,
+  "2020-03": 2214823,
+  "2020-04": 2173311,
+  "2020-05": 2158083,
+  "2020-06": 2185601,
+  "2020-07": 2221046,
+  "2020-08": 2171500,
+  "2020-09": 2162510,
+  "2020-10": 2313404,
+  "2020-11": 3090246,
+  "2020-12": 3270165,
+  "2021-01": 3100885,
+  "2021-02": 2203240
+ },
+ "month_ato": {
+  "2020-02": 22,
+  "2020-03": 11,
+  "2020-04": 11,
+  "2020-05": 15,
+  "2020-06": 17,
+  "2020-07": 10,
+  "2020-08": 17,
+  "2020-09": 16,
+  "2020-10": 14,
+  "2020-11": 8
+ }
+}

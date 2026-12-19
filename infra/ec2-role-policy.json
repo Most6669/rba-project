@@ -1,0 +1,13 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Sid": "ListBucketOnly", "Effect": "Allow", "Action": "s3:ListBucket",
+     "Resource": "arn:aws:s3:::rba-auth-cs489"},
+    {"Sid": "ReadData", "Effect": "Allow", "Action": "s3:GetObject",
+     "Resource": ["arn:aws:s3:::rba-auth-cs489/raw/*", "arn:aws:s3:::rba-auth-cs489/processed/*",
+                  "arn:aws:s3:::rba-auth-cs489/models/*"]},
+    {"Sid": "WriteOutputs", "Effect": "Allow", "Action": "s3:PutObject",
+     "Resource": ["arn:aws:s3:::rba-auth-cs489/processed/*", "arn:aws:s3:::rba-auth-cs489/models/*",
+                  "arn:aws:s3:::rba-auth-cs489/logs/*", "arn:aws:s3:::rba-auth-cs489/backups/*"]}
+  ]
+}

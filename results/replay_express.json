@@ -1,0 +1,10 @@
+{
+  "n": 100,
+  "max_abs_diff": 0.0,
+  "mean_abs_diff": 0.0,
+  "decision_agreement": 1.0,
+  "outcomes": {
+    "allow": 97,
+    "challenge": 3
+  }
+}

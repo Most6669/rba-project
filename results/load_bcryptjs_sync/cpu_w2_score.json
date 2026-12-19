@@ -1,0 +1,291 @@
+{
+ "samples": [
+  {
+   "total": 47.4,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 84.0,
+   "locust": 97.0
+  },
+  {
+   "total": 59.5,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 136.0,
+   "locust": 91.9
+  },
+  {
+   "total": 54.4,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 111.0,
+   "locust": 96.9
+  },
+  {
+   "total": 56.2,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 115.8,
+   "locust": 101.9
+  },
+  {
+   "total": 55.7,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 117.0,
+   "locust": 98.9
+  },
+  {
+   "total": 57.7,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 125.0,
+   "locust": 98.9
+  },
+  {
+   "total": 58.8,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 127.0,
+   "locust": 99.0
+  },
+  {
+   "total": 61.8,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 139.0,
+   "locust": 95.9
+  },
+  {
+   "total": 58.3,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 127.80000000000001,
+   "locust": 97.9
+  },
+  {
+   "total": 59.6,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 133.0,
+   "locust": 95.9
+  },
+  {
+   "total": 56.6,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 120.0,
+   "locust": 99.0
+  },
+  {
+   "total": 59.5,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 129.0,
+   "locust": 95.9
+  },
+  {
+   "total": 56.1,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 116.0,
+   "locust": 95.9
+  },
+  {
+   "total": 58.1,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 122.0,
+   "locust": 99.9
+  },
+  {
+   "total": 59.2,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 129.0,
+   "locust": 99.9
+  },
+  {
+   "total": 55.5,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 114.0,
+   "locust": 98.9
+  },
+  {
+   "total": 59.5,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 132.8,
+   "locust": 94.9
+  },
+  {
+   "total": 54.4,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 110.0,
+   "locust": 99.9
+  },
+  {
+   "total": 59.3,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 129.0,
+   "locust": 99.0
+  },
+  {
+   "total": 57.7,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 129.0,
+   "locust": 94.9
+  },
+  {
+   "total": 55.8,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 115.0,
+   "locust": 99.0
+  },
+  {
+   "total": 59.4,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 134.0,
+   "locust": 94.9
+  },
+  {
+   "total": 62.0,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 148.0,
+   "locust": 94.9
+  },
+  {
+   "total": 56.9,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 122.0,
+   "locust": 99.9
+  },
+  {
+   "total": 62.7,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 150.9,
+   "locust": 93.9
+  },
+  {
+   "total": 58.0,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 127.0,
+   "locust": 98.9
+  },
+  {
+   "total": 60.6,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 139.0,
+   "locust": 94.9
+  },
+  {
+   "total": 59.3,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 133.0,
+   "locust": 96.0
+  },
+  {
+   "total": 58.6,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 128.0,
+   "locust": 96.9
+  },
+  {
+   "total": 59.6,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 136.0,
+   "locust": 94.9
+  },
+  {
+   "total": 56.8,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 121.0,
+   "locust": 99.9
+  },
+  {
+   "total": 60.8,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 137.0,
+   "locust": 96.9
+  },
+  {
+   "total": 57.4,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 120.0,
+   "locust": 98.9
+  },
+  {
+   "total": 57.2,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 123.0,
+   "locust": 92.9
+  },
+  {
+   "total": 58.7,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 126.8,
+   "locust": 97.9
+  },
+  {
+   "total": 55.9,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 118.0,
+   "locust": 88.0
+  },
+  {
+   "total": 58.0,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 124.0,
+   "locust": 98.9
+  },
+  {
+   "total": 59.0,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 136.0,
+   "locust": 94.0
+  },
+  {
+   "total": 59.2,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 127.0,
+   "locust": 97.0
+  },
+  {
+   "total": 59.3,
+   "nginx": 0.0,
+   "node": 0.0,
+   "gunicorn": 134.0,
+   "locust": 96.9
+  }
+ ],
+ "mean": {
+  "total": 58.28529411764706,
+  "nginx": 0.0,
+  "node": 0.0,
+  "gunicorn": 127.0029411764706,
+  "locust": 97.18235294117648
+ }
+}

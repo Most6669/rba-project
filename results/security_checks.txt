@@ -1,0 +1,17 @@
+PASS  EC2 role can read raw/
+PASS  EC2 role can write models/
+PASS  EC2 role write to raw/ -> AccessDenied
+PASS  EC2 role delete processed/ -> AccessDenied
+PASS  anonymous GET of S3 object -> HTTP 403
+PASS  Express listens on 127.0.0.1:3000 only
+PASS  Flask/Gunicorn listens on 127.0.0.1:5000 only
+PASS  port 3000 not reachable on external interface 192.0.2.2
+PASS  port 5000 not reachable on external interface 192.0.2.2
+PASS  HTTP redirects to HTTPS (301 https://192.0.2.2/)
+PASS  TLS: New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384 
+PASS  12 wrong passwords:  401 401 401 401 401 401 401 401 401 401 429 429
+fatal: not a git repository (or any of the parent directories): .git
+0
+PASS  detect-secrets: no secrets in repository
+PASS  passwords stored as bcrypt ($2b$10$...)
+passed=14 failed=0

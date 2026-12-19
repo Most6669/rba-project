@@ -1,0 +1,14 @@
+infra/.mock-creds/
+node_modules/
+web/dist/
+*.db
+work/
+__pycache__/
+*.pem
+server/holdout.json
+server/otp.log
+results/load/*.log
+*.db-shm
+*.db-wal
+server/ato_demo.json
+server/rba.db

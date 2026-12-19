@@ -1,0 +1,82 @@
+[
+  {
+    "scenario": "Normal login",
+    "input": "usual country/ASN/device/IP",
+    "status": 200,
+    "outcome": "allow",
+    "risk": 0.0,
+    "pass": true
+  },
+  {
+    "scenario": "Travel: new country, same device (observed)",
+    "input": "US / AS7922, usual device",
+    "status": 200,
+    "outcome": "allow",
+    "risk": 0.0,
+    "pass": true
+  },
+  {
+    "scenario": "Country change alone (observed)",
+    "input": "RO / AS62350, usual browser+device",
+    "status": 200,
+    "outcome": "allow",
+    "risk": 0.0,
+    "pass": true
+  },
+  {
+    "scenario": "Attacker fingerprint, no failures",
+    "input": "RO / AS62350 + attacker browser build",
+    "status": 202,
+    "outcome": "challenge",
+    "risk": 0.0002,
+    "pass": true
+  },
+  {
+    "scenario": "Real test-split takeover replayed",
+    "input": "RO / AS59784, Chrome 79.0.3945.192.218, after 3 failures",
+    "status": 403,
+    "outcome": "block",
+    "risk": 0.9999,
+    "pass": true
+  },
+  {
+    "scenario": "Wrong password",
+    "input": "any",
+    "status": 401,
+    "outcome": "invalid email or password",
+    "risk": null,
+    "pass": true
+  },
+  {
+    "scenario": "Unknown user",
+    "input": "any",
+    "status": 401,
+    "outcome": "invalid email or password",
+    "risk": null,
+    "pass": true
+  },
+  {
+    "scenario": "OTP right code",
+    "input": "code from server log",
+    "status": 200,
+    "outcome": "allow",
+    "risk": null,
+    "pass": true
+  },
+  {
+    "scenario": "OTP wrong code",
+    "input": "wrong 6 digits",
+    "status": 401,
+    "outcome": "invalid code",
+    "risk": null,
+    "pass": true
+  },
+  {
+    "scenario": "OTP expired code",
+    "input": "right code after expiry",
+    "status": 401,
+    "outcome": "code expired",
+    "risk": null,
+    "pass": true
+  }
+]

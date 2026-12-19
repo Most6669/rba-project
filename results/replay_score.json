@@ -1,0 +1,11 @@
+{
+  "model": "proposed-seed42-202612091809",
+  "n": 200,
+  "n_ato": 21,
+  "max_abs_diff": 0.0,
+  "mean_abs_diff": 0.0,
+  "decision_agreement": 1.0,
+  "within_1e-6": 200,
+  "http_latency_ms_p50": 2.385545499919317,
+  "http_latency_ms_p95": 3.865484299910796
+}
