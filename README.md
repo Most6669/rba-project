@@ -22,6 +22,7 @@ browser --HTTPS--> Nginx --/api--> Express (127.0.0.1:3000) --> Flask/Gunicorn (
 | `server/index.js`, `server/seed.py` | Express auth backend, SQLite seeding from the test split |
 | `web/` | React sign-in page with test panel |
 | `infra/` | IAM policies, Nginx config, local S3/IAM mock |
+| `infra/aws/` | scripts that create the AWS resources and set up the server |
 | `tests/` | replay parity, scenarios, security checks, Locust load test, figures |
 | `results/` | outputs of the test runs |
 
@@ -46,10 +47,25 @@ HOLDOUT=server/holdout.json CREDS=infra/.mock-creds/rba-ec2-role.env tests/loadt
 ```
 
 ## On AWS
-Leave `AWS_ENDPOINT_URL` unset and attach `rba-ec2-role` (policy in
-`infra/ec2-role-policy.json`) to the instance; boto3 uses the role, no keys on disk.
-Set `RBA_BUCKET` if the bucket name differs. Replace the self-signed certificate
-with Let's Encrypt (`certbot --nginx`). Keep `ALLOW_TEST_PANEL` off outside demos.
+Runs on one `t3.micro` (Ubuntu 24.04) with a fixed IP, one private S3 bucket and
+the role `rba-ec2-role`. boto3 uses the role, so no AWS keys are on the server.
+There is no SSH: the server is managed through AWS Systems Manager.
+
+1. `aws login --region eu-north-1`, then `infra/aws/provision.sh` creates the
+   bucket, role, firewall (ports 80 and 443 only) and instance, and prints their names.
+2. Run `ml/preprocess.py` and `ml/train.py`. The bucket needs
+   `processed/test.parquet` and `models/proposed.joblib`.
+3. On the server (EC2 console > Connect > Session Manager), as root:
+   ```bash
+   git clone https://github.com/Most6669/rba-project.git /srv/rba/app
+   RBA_BUCKET=<bucket> AWS_REGION=eu-north-1 PUBLIC_HOST=<a-b-c-d>.sslip.io bash /srv/rba/app/infra/aws/setup_server.sh
+   ```
+   It installs everything, seeds the demo users, starts the services and gets a
+   Let's Encrypt certificate. To update, run `git pull` there and then the script again.
+
+The demo password is in `/root/rba-demo-password` and one-time codes are in
+`/var/lib/rba/otp.log`, both on the server only. Keep `ALLOW_TEST_PANEL` off
+outside demos: it lets anyone fake their login context.
 
 ## Dataset
 Wiefling et al., "Login Data Set for Risk-Based Authentication", Zenodo record
