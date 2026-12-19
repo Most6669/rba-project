@@ -13,11 +13,11 @@ if [ ! -f /swapfile ]; then
   echo '/swapfile none swap sw 0 0' >> /etc/fstab
 fi
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -q
-apt-get install -yq nginx certbot python3-venv libgomp1 curl openssl
+apt-get -o DPkg::Lock::Timeout=300 update -q
+apt-get -o DPkg::Lock::Timeout=300 install -yq nginx certbot python3-venv libgomp1 curl openssl
 if ! command -v node >/dev/null; then
   curl -fsSL https://deb.nodesource.com/setup_24.x -o /tmp/nodesource.sh
-  bash /tmp/nodesource.sh; apt-get install -yq nodejs
+  bash /tmp/nodesource.sh; apt-get -o DPkg::Lock::Timeout=300 install -yq nodejs
 fi
 id rba >/dev/null 2>&1 || useradd --system --home "$DATA" --shell /usr/sbin/nologin rba
 install -d -o rba -g rba -m 750 "$DATA"
