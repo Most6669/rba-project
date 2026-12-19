@@ -3,7 +3,7 @@
 # Run once, from Git Bash or Linux, after "aws login". Never upgrades the account plan.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1 AWS_PAGER=""
-export AWS_REGION="${AWS_REGION:-eu-central-1}"
+export AWS_REGION="${AWS_REGION:-eu-north-1}"
 cd "$(dirname "$0")/.."
 
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
