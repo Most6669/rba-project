@@ -1,0 +1,47 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  One IAM user per team member, in a group that can look at the deployment (console,
+  metrics, logs, results) but not change it. No access keys are created. Console
+  passwords are set by the account owner, and each member must change theirs at first sign-in.
+
+Parameters:
+  Bucket: {Type: String, Default: rba-auth-cs489-072325478991}
+
+Resources:
+  TeamGroup:
+    Type: AWS::IAM::Group
+    Properties:
+      GroupName: rba-team
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/job-function/ViewOnlyAccess
+        - arn:aws:iam::aws:policy/CloudWatchReadOnlyAccess
+        - arn:aws:iam::aws:policy/IAMUserChangePassword
+      Policies:
+        - PolicyName: rba-results
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ReadResultsAndLogs
+                Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub arn:aws:s3:::${Bucket}/results/*
+                  - !Sub arn:aws:s3:::${Bucket}/logs/*
+                  - !Sub arn:aws:s3:::${Bucket}/models/metrics.json
+
+  Mostafa:
+    Type: AWS::IAM::User
+    Properties: {UserName: mostafa, Groups: [!Ref TeamGroup]}
+  Omar:
+    Type: AWS::IAM::User
+    Properties: {UserName: omar, Groups: [!Ref TeamGroup]}
+  Sherif:
+    Type: AWS::IAM::User
+    Properties: {UserName: sherif, Groups: [!Ref TeamGroup]}
+  Mohammed:
+    Type: AWS::IAM::User
+    Properties: {UserName: mohammed, Groups: [!Ref TeamGroup]}
+
+Outputs:
+  SignInUrl:
+    Value: !Sub https://${AWS::AccountId}.signin.aws.amazon.com/console
