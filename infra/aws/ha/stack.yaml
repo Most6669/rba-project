@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >
   Risk-adaptive authentication (CS489). VPC with public and private subnets in two
-  Availability Zones, NAT instance, S3 and DynamoDB gateway endpoints, Application Load
+  Availability Zones, NAT gateway, S3 and DynamoDB gateway endpoints, Application Load
   Balancer behind CloudFront (HTTPS), Auto Scaling group of app servers, DynamoDB table,
   least-privilege IAM roles, CloudWatch logs, dashboard and alarms.
 
@@ -19,9 +19,6 @@ Parameters:
   AppInstanceType:
     Type: String
     Default: t3.micro
-  NatInstanceType:
-    Type: String
-    Default: t4g.micro
   MinSize: {Type: Number, Default: 2}
   MaxSize: {Type: Number, Default: 4}
   DesiredCapacity: {Type: Number, Default: 2}
@@ -32,9 +29,6 @@ Parameters:
   UbuntuAmi:
     Type: AWS::EC2::Image::Id
     Description: Ubuntu 24.04 amd64 (Parameter Store /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id)
-  NatAmi:
-    Type: AWS::EC2::Image::Id
-    Description: Amazon Linux 2023 arm64 (Parameter Store /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64)
   EnableCdn:
     Type: String
     Default: 'true'
@@ -110,14 +104,14 @@ Resources:
     Type: AWS::EC2::SubnetRouteTableAssociation
     Properties: {SubnetId: !Ref PublicB, RouteTableId: !Ref PublicRt}
 
-  # Private subnets: default route to the NAT instance (outbound only: packages, Zenodo).
+  # Private subnets: default route to the NAT gateway (outbound only: packages, Zenodo).
   # S3 and DynamoDB traffic bypasses it through the free gateway endpoints below.
   PrivateRt:
     Type: AWS::EC2::RouteTable
     Properties: {VpcId: !Ref Vpc, Tags: [{Key: Name, Value: rba-private-rt}]}
   PrivateDefault:
     Type: AWS::EC2::Route
-    Properties: {RouteTableId: !Ref PrivateRt, DestinationCidrBlock: 0.0.0.0/0, InstanceId: !Ref NatInstance}
+    Properties: {RouteTableId: !Ref PrivateRt, DestinationCidrBlock: 0.0.0.0/0, NatGatewayId: !Ref NatGateway}
   PrivateAAssoc:
     Type: AWS::EC2::SubnetRouteTableAssociation
     Properties: {SubnetId: !Ref PrivateA, RouteTableId: !Ref PrivateRt}
@@ -169,47 +163,19 @@ Resources:
       GroupDescription: Training instance - no inbound traffic
       VpcId: !Ref Vpc
       Tags: [{Key: Name, Value: rba-train}]
-  NatSg:
-    Type: AWS::EC2::SecurityGroup
-    Properties:
-      GroupName: rba-nat
-      GroupDescription: NAT instance - traffic from the private subnets only
-      VpcId: !Ref Vpc
-      SecurityGroupIngress:
-        - {IpProtocol: '-1', CidrIp: 10.20.10.0/24}
-        - {IpProtocol: '-1', CidrIp: 10.20.11.0/24}
-      Tags: [{Key: Name, Value: rba-nat}]
-
-  # ---------------- NAT instance ----------------
-  # A NAT gateway costs about $35/month; a t4g.micro doing NAT costs about $10/month.
-  # Single NAT in zone A: if that zone fails, running servers keep serving logins
-  # (S3 and DynamoDB use the endpoints) but new servers cannot install packages.
-  NatInstance:
-    Type: AWS::EC2::Instance
+  # ---------------- NAT gateway ----------------
+  # One NAT gateway (zone A) gives the private subnets outbound-only internet access.
+  # One per zone would survive a zone failure but doubles the hourly cost; running
+  # servers keep serving logins either way, because S3 and DynamoDB use the endpoints.
+  NatEip:
+    Type: AWS::EC2::EIP
     DependsOn: IgwAttach
+    Properties: {Domain: vpc, Tags: [{Key: Name, Value: rba-nat}]}
+  NatGateway:
+    Type: AWS::EC2::NatGateway
     Properties:
-      ImageId: !Ref NatAmi
-      InstanceType: !Ref NatInstanceType
-      SourceDestCheck: false
-      IamInstanceProfile: !Ref SsmOnlyProfile
-      MetadataOptions: {HttpTokens: required}
-      NetworkInterfaces:
-        - DeviceIndex: '0'
-          SubnetId: !Ref PublicA
-          AssociatePublicIpAddress: true
-          GroupSet: [!Ref NatSg]
-      UserData:
-        Fn::Base64: |
-          #!/bin/bash
-          set -eux
-          dnf install -y iptables-services
-          echo 'net.ipv4.ip_forward = 1' > /etc/sysctl.d/90-nat.conf
-          sysctl -p /etc/sysctl.d/90-nat.conf
-          IF=$(ip route show default | awk '{print $5}')
-          iptables -t nat -A POSTROUTING -o "$IF" -s 10.20.0.0/16 -j MASQUERADE
-          iptables -F FORWARD
-          service iptables save
-          systemctl enable --now iptables
+      SubnetId: !Ref PublicA
+      AllocationId: !GetAtt NatEip.AllocationId
       Tags: [{Key: Name, Value: rba-nat}]
 
   # ---------------- Data ----------------
@@ -323,18 +289,6 @@ Resources:
   TrainProfile:
     Type: AWS::IAM::InstanceProfile
     Properties: {InstanceProfileName: rba-train-profile, Roles: [!Ref TrainRole]}
-
-  SsmOnlyRole:
-    Type: AWS::IAM::Role
-    Properties:
-      RoleName: rba-nat-role
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}]
-      ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]
-  SsmOnlyProfile:
-    Type: AWS::IAM::InstanceProfile
-    Properties: {InstanceProfileName: rba-nat-profile, Roles: [!Ref SsmOnlyRole]}
 
   # ---------------- Load balancer and Auto Scaling ----------------
   Alb:

@@ -10,7 +10,6 @@ UBUNTU=$(aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04
 if [ "${1:-}" = train ]; then
   aws cloudformation deploy --stack-name rba-train --template-file train.yaml --role-arn "$ROLE" --parameter-overrides UbuntuAmi="$UBUNTU" --no-fail-on-empty-changeset
 else
-  AL2023=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64 --query Parameter.Value --output text)
   aws cloudformation deploy --stack-name rba --template-file stack.yaml --role-arn "$ROLE" --capabilities CAPABILITY_NAMED_IAM \
-    --parameter-overrides UbuntuAmi="$UBUNTU" NatAmi="$AL2023" "${@}" --tags project=rba-cs489 --no-fail-on-empty-changeset
+    --parameter-overrides UbuntuAmi="$UBUNTU" "${@}" --tags project=rba-cs489 --no-fail-on-empty-changeset
 fi

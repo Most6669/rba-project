@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # First boot of an app server in the Auto Scaling group (Ubuntu 24.04, private subnet).
 # Called from the launch template's user data with RBA_BUCKET, AWS_REGION, TABLE and
-# LOG_PREFIX set. Internet access (apt, pip, npm) goes through the NAT instance;
+# LOG_PREFIX set. Internet access (apt, pip, npm) goes through the NAT gateway;
 # S3 and DynamoDB go through the VPC gateway endpoints.
 set -euxo pipefail
 : "${RBA_BUCKET:?}" "${AWS_REGION:?}" "${TABLE:?}" "${LOG_PREFIX:?}"
