@@ -30,11 +30,11 @@ Parameters:
     Default: 50
     Description: Average CPU % the Auto Scaling group keeps the servers at.
   UbuntuAmi:
-    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
-    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+    Type: AWS::EC2::Image::Id
+    Description: Ubuntu 24.04 amd64 (Parameter Store /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id)
   NatAmi:
-    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
-    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+    Type: AWS::EC2::Image::Id
+    Description: Amazon Linux 2023 arm64 (Parameter Store /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64)
   CloudFrontPrefixList:
     Type: String
     Default: pl-fab65393

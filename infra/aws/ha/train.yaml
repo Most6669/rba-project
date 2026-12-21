@@ -13,8 +13,8 @@ Parameters:
     Default: m7i-flex.large
     Description: 2 vCPU / 8 GB; the 1 GB t3.micro is too small for training.
   UbuntuAmi:
-    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
-    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+    Type: AWS::EC2::Image::Id
+    Description: Ubuntu 24.04 amd64 (Parameter Store /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id)
 
 Resources:
   TrainInstance:
