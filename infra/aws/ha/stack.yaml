@@ -331,7 +331,9 @@ Resources:
         IamInstanceProfile: {Arn: !GetAtt AppProfile.Arn}
         SecurityGroupIds: [!Ref AppSg]
         MetadataOptions: {HttpTokens: required, HttpPutResponseHopLimit: 1}
-        CreditSpecification: {CpuCredits: standard}
+        # unlimited: a t3.micro in standard mode is held at 10% CPU once its credits run
+        # out, which would make every login slow and keep the CPU scaling policy from firing.
+        CreditSpecification: {CpuCredits: unlimited}
         Monitoring: {Enabled: false}
         BlockDeviceMappings:
           - DeviceName: /dev/sda1
