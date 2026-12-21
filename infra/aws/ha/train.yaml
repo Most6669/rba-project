@@ -1,0 +1,47 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  One-off ML pipeline run on EC2 (private subnet of the rba VPC): raw data into S3,
+  preprocessing, training, repeated cross-validation and seeding the demo users.
+  The instance terminates itself when done; delete this stack afterwards.
+
+Parameters:
+  Bucket: {Type: String, Default: rba-auth-cs489-072325478991}
+  RepoUrl: {Type: String, Default: https://github.com/Most6669/rba-project.git}
+  RepoBranch: {Type: String, Default: aws-ha}
+  InstanceType:
+    Type: String
+    Default: m7i-flex.large
+    Description: 2 vCPU / 8 GB; the 1 GB t3.micro is too small for training.
+  UbuntuAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+
+Resources:
+  TrainInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref UbuntuAmi
+      InstanceType: !Ref InstanceType
+      SubnetId: !ImportValue rba-private-a
+      SecurityGroupIds: [!ImportValue rba-train-sg]
+      IamInstanceProfile: !ImportValue rba-train-profile
+      InstanceInitiatedShutdownBehavior: terminate
+      MetadataOptions: {HttpTokens: required}
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: {VolumeSize: 30, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true}
+      UserData:
+        Fn::Base64: !Sub
+          - |
+            #!/bin/bash
+            exec > /var/log/rba-train.log 2>&1
+            export HOME=/root
+            for i in $(seq 30); do git clone -q -b ${RepoBranch} ${RepoUrl} /srv/rba/app && break; sleep 10; done
+            RBA_BUCKET=${Bucket} AWS_REGION=${AWS::Region} TABLE=${Table} LOG_PREFIX=/rba INSTANCE_TYPE=${InstanceType} \
+              bash /srv/rba/app/infra/aws/ha/train_boot.sh
+          - Table: !ImportValue rba-auth-table
+      Tags: [{Key: Name, Value: rba-train}]
+
+Outputs:
+  InstanceId:
+    Value: !Ref TrainInstance

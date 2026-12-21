@@ -1,0 +1,584 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Risk-adaptive authentication (CS489). VPC with public and private subnets in two
+  Availability Zones, NAT instance, S3 and DynamoDB gateway endpoints, Application Load
+  Balancer behind CloudFront (HTTPS), Auto Scaling group of app servers, DynamoDB table,
+  least-privilege IAM roles, CloudWatch logs, dashboard and alarms.
+
+Parameters:
+  Bucket:
+    Type: String
+    Default: rba-auth-cs489-072325478991
+    Description: Existing S3 bucket with raw/, processed/, models/, results/ and deploy/.
+  RepoUrl:
+    Type: String
+    Default: https://github.com/Most6669/rba-project.git
+  RepoBranch:
+    Type: String
+    Default: aws-ha
+  AppInstanceType:
+    Type: String
+    Default: t3.micro
+  NatInstanceType:
+    Type: String
+    Default: t4g.micro
+  MinSize: {Type: Number, Default: 2}
+  MaxSize: {Type: Number, Default: 4}
+  DesiredCapacity: {Type: Number, Default: 2}
+  CpuTarget:
+    Type: Number
+    Default: 50
+    Description: Average CPU % the Auto Scaling group keeps the servers at.
+  UbuntuAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+  NatAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+  CloudFrontPrefixList:
+    Type: String
+    Default: pl-fab65393
+    Description: com.amazonaws.global.cloudfront.origin-facing in eu-north-1.
+
+Resources:
+  # ---------------- Network ----------------
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{Key: Name, Value: rba-vpc}]
+  Igw:
+    Type: AWS::EC2::InternetGateway
+    Properties: {Tags: [{Key: Name, Value: rba-igw}]}
+  IgwAttach:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: {VpcId: !Ref Vpc, InternetGatewayId: !Ref Igw}
+
+  PublicA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Tags: [{Key: Name, Value: rba-public-a}]
+  PublicB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.1.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      Tags: [{Key: Name, Value: rba-public-b}]
+  PrivateA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.10.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Tags: [{Key: Name, Value: rba-private-a}]
+  PrivateB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.11.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      Tags: [{Key: Name, Value: rba-private-b}]
+
+  # Public subnets: default route to the internet gateway.
+  PublicRt:
+    Type: AWS::EC2::RouteTable
+    Properties: {VpcId: !Ref Vpc, Tags: [{Key: Name, Value: rba-public-rt}]}
+  PublicDefault:
+    Type: AWS::EC2::Route
+    DependsOn: IgwAttach
+    Properties: {RouteTableId: !Ref PublicRt, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Igw}
+  PublicAAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PublicA, RouteTableId: !Ref PublicRt}
+  PublicBAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PublicB, RouteTableId: !Ref PublicRt}
+
+  # Private subnets: default route to the NAT instance (outbound only: packages, Zenodo).
+  # S3 and DynamoDB traffic bypasses it through the free gateway endpoints below.
+  PrivateRt:
+    Type: AWS::EC2::RouteTable
+    Properties: {VpcId: !Ref Vpc, Tags: [{Key: Name, Value: rba-private-rt}]}
+  PrivateDefault:
+    Type: AWS::EC2::Route
+    Properties: {RouteTableId: !Ref PrivateRt, DestinationCidrBlock: 0.0.0.0/0, InstanceId: !Ref NatInstance}
+  PrivateAAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PrivateA, RouteTableId: !Ref PrivateRt}
+  PrivateBAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PrivateB, RouteTableId: !Ref PrivateRt}
+
+  S3Endpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
+      VpcEndpointType: Gateway
+      RouteTableIds: [!Ref PrivateRt, !Ref PublicRt]
+  DynamoEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.dynamodb
+      VpcEndpointType: Gateway
+      RouteTableIds: [!Ref PrivateRt]
+
+  # ---------------- Security groups ----------------
+  AlbSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: rba-alb
+      GroupDescription: Load balancer - HTTP from CloudFront edge servers only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, SourcePrefixListId: !Ref CloudFrontPrefixList}
+      Tags: [{Key: Name, Value: rba-alb}]
+  AppSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: rba-app
+      GroupDescription: App servers - port 3000 from the load balancer only, no SSH
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 3000, ToPort: 3000, SourceSecurityGroupId: !Ref AlbSg}
+      Tags: [{Key: Name, Value: rba-app}]
+  TrainSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: rba-train
+      GroupDescription: Training instance - no inbound traffic
+      VpcId: !Ref Vpc
+      Tags: [{Key: Name, Value: rba-train}]
+  NatSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: rba-nat
+      GroupDescription: NAT instance - traffic from the private subnets only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: '-1', CidrIp: 10.20.10.0/24}
+        - {IpProtocol: '-1', CidrIp: 10.20.11.0/24}
+      Tags: [{Key: Name, Value: rba-nat}]
+
+  # ---------------- NAT instance ----------------
+  # A NAT gateway costs about $35/month; a t4g.micro doing NAT costs about $10/month.
+  # Single NAT in zone A: if that zone fails, running servers keep serving logins
+  # (S3 and DynamoDB use the endpoints) but new servers cannot install packages.
+  NatInstance:
+    Type: AWS::EC2::Instance
+    DependsOn: IgwAttach
+    Properties:
+      ImageId: !Ref NatAmi
+      InstanceType: !Ref NatInstanceType
+      SourceDestCheck: false
+      IamInstanceProfile: !Ref SsmOnlyProfile
+      MetadataOptions: {HttpTokens: required}
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          SubnetId: !Ref PublicA
+          AssociatePublicIpAddress: true
+          GroupSet: [!Ref NatSg]
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -eux
+          dnf install -y iptables-services
+          echo 'net.ipv4.ip_forward = 1' > /etc/sysctl.d/90-nat.conf
+          sysctl -p /etc/sysctl.d/90-nat.conf
+          IF=$(ip route show default | awk '{print $5}')
+          iptables -t nat -A POSTROUTING -o "$IF" -s 10.20.0.0/16 -j MASQUERADE
+          iptables -F FORWARD
+          service iptables save
+          systemctl enable --now iptables
+      Tags: [{Key: Name, Value: rba-nat}]
+
+  # ---------------- Data ----------------
+  # One table: users, login history, one-time codes, sessions and lockout counters.
+  # Partition key pk, sort key sk; expired codes/sessions removed by TTL. Layout: server/store.js
+  AuthTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: rba-auth
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: ttl, Enabled: true}
+      SSESpecification: {SSEEnabled: true}
+
+  RateLimitParam:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /rba/rate-limit-ip
+      Type: String
+      Value: '60'
+      Description: Login API requests per minute per client IP (read by every server every 30 s)
+  TestPanelParam:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /rba/test-panel
+      Type: String
+      Value: '0'
+      Description: 1 = demo test panel on (login context can be overridden), 0 = off
+
+  # ---------------- IAM (least privilege, no access keys on any server) ----------------
+  AppRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: rba-app-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+        - arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy
+      Policies:
+        - PolicyName: rba-app
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ReadModelAndWebBuild
+                Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub arn:aws:s3:::${Bucket}/models/*
+                  - !Sub arn:aws:s3:::${Bucket}/deploy/*
+              - Sid: AuthTable
+                Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:Query]
+                Resource: !GetAtt AuthTable.Arn
+              - Sid: RuntimeSettings
+                Effect: Allow
+                Action: ssm:GetParameters
+                Resource:
+                  - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/rba/rate-limit-ip
+                  - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/rba/test-panel
+  AppProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {InstanceProfileName: rba-app-profile, Roles: [!Ref AppRole]}
+
+  TrainRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: rba-train-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+        - arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy
+      Policies:
+        - PolicyName: rba-train
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub arn:aws:s3:::${Bucket}
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub arn:aws:s3:::${Bucket}/raw/*
+                  - !Sub arn:aws:s3:::${Bucket}/processed/*
+                  - !Sub arn:aws:s3:::${Bucket}/models/*
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource:
+                  - !Sub arn:aws:s3:::${Bucket}/raw/*
+                  - !Sub arn:aws:s3:::${Bucket}/processed/*
+                  - !Sub arn:aws:s3:::${Bucket}/models/*
+                  - !Sub arn:aws:s3:::${Bucket}/results/*
+                  - !Sub arn:aws:s3:::${Bucket}/logs/*
+              - Sid: SeedDemoUsers
+                Effect: Allow
+                Action: [dynamodb:BatchWriteItem, dynamodb:PutItem, dynamodb:DescribeTable]
+                Resource: !GetAtt AuthTable.Arn
+              - Sid: DemoPassword
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/rba/demo-password
+  TrainProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {InstanceProfileName: rba-train-profile, Roles: [!Ref TrainRole]}
+
+  SsmOnlyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: rba-nat-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]
+  SsmOnlyProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {InstanceProfileName: rba-nat-profile, Roles: [!Ref SsmOnlyRole]}
+
+  # ---------------- Load balancer and Auto Scaling ----------------
+  Alb:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: rba-alb
+      Scheme: internet-facing
+      Type: application
+      Subnets: [!Ref PublicA, !Ref PublicB]
+      SecurityGroups: [!Ref AlbSg]
+  AppTg:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: rba-app
+      VpcId: !Ref Vpc
+      Protocol: HTTP
+      Port: 3000
+      TargetType: instance
+      HealthCheckPath: /api/health
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      TargetGroupAttributes:
+        - {Key: deregistration_delay.timeout_seconds, Value: '30'}
+  AlbListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Alb
+      Port: 80
+      Protocol: HTTP
+      DefaultActions: [{Type: forward, TargetGroupArn: !Ref AppTg}]
+
+  AppLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: rba-app
+      LaunchTemplateData:
+        ImageId: !Ref UbuntuAmi
+        InstanceType: !Ref AppInstanceType
+        IamInstanceProfile: {Arn: !GetAtt AppProfile.Arn}
+        SecurityGroupIds: [!Ref AppSg]
+        MetadataOptions: {HttpTokens: required, HttpPutResponseHopLimit: 1}
+        CreditSpecification: {CpuCredits: standard}
+        Monitoring: {Enabled: false}
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs: {VolumeSize: 12, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true}
+        TagSpecifications:
+          - ResourceType: instance
+            Tags: [{Key: Name, Value: rba-app}]
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            exec > /var/log/rba-setup.log 2>&1
+            export HOME=/root
+            for i in $(seq 30); do git clone -q -b ${RepoBranch} ${RepoUrl} /srv/rba/app && break; sleep 10; done
+            RBA_BUCKET=${Bucket} AWS_REGION=${AWS::Region} TABLE=${AuthTable} LOG_PREFIX=/rba \
+              bash /srv/rba/app/infra/aws/ha/app_boot.sh
+  AppAsg:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: [PrivateDefault, S3Endpoint, DynamoEndpoint, AppLogGroup]
+    Properties:
+      AutoScalingGroupName: rba-app-asg
+      VPCZoneIdentifier: [!Ref PrivateA, !Ref PrivateB]
+      LaunchTemplate:
+        LaunchTemplateId: !Ref AppLaunchTemplate
+        Version: !GetAtt AppLaunchTemplate.LatestVersionNumber
+      MinSize: !Ref MinSize
+      MaxSize: !Ref MaxSize
+      DesiredCapacity: !Ref DesiredCapacity
+      TargetGroupARNs: [!Ref AppTg]
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 900
+      DefaultInstanceWarmup: 600
+      MetricsCollection: [{Granularity: 1Minute}]
+  CpuScaling:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref AppAsg
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification: {PredefinedMetricType: ASGAverageCPUUtilization}
+        TargetValue: !Ref CpuTarget
+
+  # ---------------- CloudFront (HTTPS for the public site) ----------------
+  Cdn:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: rba - HTTPS in front of the load balancer
+        PriceClass: PriceClass_100
+        HttpVersion: http2
+        Origins:
+          - Id: alb
+            DomainName: !GetAtt Alb.DNSName
+            CustomOriginConfig: {OriginProtocolPolicy: http-only, HTTPPort: 80}
+        DefaultCacheBehavior:
+          TargetOriginId: alb
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad        # Managed-CachingDisabled
+          OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed-AllViewerExceptHostHeader
+          Compress: true
+        CacheBehaviors:
+          - PathPattern: /assets/*
+            TargetOriginId: alb
+            ViewerProtocolPolicy: redirect-to-https
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6      # Managed-CachingOptimized
+            Compress: true
+
+  # ---------------- CloudWatch ----------------
+  AppLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /rba/app, RetentionInDays: 14}
+  RiskLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /rba/risk, RetentionInDays: 14}
+  OtpLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /rba/otp, RetentionInDays: 1}
+  SetupLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /rba/setup, RetentionInDays: 14}
+  TrainLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /rba/train, RetentionInDays: 30}
+
+  AllowMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref AppLogGroup
+      FilterPattern: '{ $.event = "login" && $.decision = "allow" }'
+      MetricTransformations: [{MetricNamespace: RBA, MetricName: LoginAllow, MetricValue: '1', DefaultValue: 0}]
+  ChallengeMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref AppLogGroup
+      FilterPattern: '{ $.event = "login" && $.decision = "challenge" }'
+      MetricTransformations: [{MetricNamespace: RBA, MetricName: LoginChallenge, MetricValue: '1', DefaultValue: 0}]
+  BlockMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref AppLogGroup
+      FilterPattern: '{ $.event = "login" && $.decision = "block" }'
+      MetricTransformations: [{MetricNamespace: RBA, MetricName: LoginBlock, MetricValue: '1', DefaultValue: 0}]
+  BadPasswordMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref AppLogGroup
+      FilterPattern: '{ $.event = "login" && $.decision = "bad_password" }'
+      MetricTransformations: [{MetricNamespace: RBA, MetricName: LoginBadPassword, MetricValue: '1', DefaultValue: 0}]
+  ModelLatencyMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref AppLogGroup
+      FilterPattern: '{ $.event = "login" && $.modelMs = * }'
+      MetricTransformations: [{MetricNamespace: RBA, MetricName: ModelMs, MetricValue: $.modelMs, Unit: Milliseconds}]
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties: {TopicName: rba-alerts}
+  UnhealthyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: rba-unhealthy-servers
+      AlarmDescription: At least one app server fails the load balancer health check
+      Namespace: AWS/ApplicationELB
+      MetricName: UnHealthyHostCount
+      Dimensions:
+        - {Name: LoadBalancer, Value: !GetAtt Alb.LoadBalancerFullName}
+        - {Name: TargetGroup, Value: !GetAtt AppTg.TargetGroupFullName}
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+  ErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: rba-server-errors
+      AlarmDescription: App servers returned more than 5 HTTP 5xx responses in 5 minutes
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions: [{Name: LoadBalancer, Value: !GetAtt Alb.LoadBalancerFullName}]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+  BlockSpikeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: rba-blocked-login-spike
+      AlarmDescription: More than 20 logins blocked as account takeover in 5 minutes (possible attack)
+      Namespace: RBA
+      MetricName: LoginBlock
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 20
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: rba
+      DashboardBody: !Sub
+        - |
+          {"widgets": [
+            {"type": "metric", "x": 0, "y": 0, "width": 8, "height": 6, "properties": {"title": "Requests through the load balancer", "region": "${AWS::Region}", "stat": "Sum", "period": 60,
+              "metrics": [["AWS/ApplicationELB", "RequestCount", "LoadBalancer", "${AlbName}"]]}},
+            {"type": "metric", "x": 8, "y": 0, "width": 8, "height": 6, "properties": {"title": "Response time (p50, p95)", "region": "${AWS::Region}", "period": 60,
+              "metrics": [["AWS/ApplicationELB", "TargetResponseTime", "LoadBalancer", "${AlbName}", {"stat": "p50"}], ["...", {"stat": "p95"}]]}},
+            {"type": "metric", "x": 16, "y": 0, "width": 8, "height": 6, "properties": {"title": "Healthy and unhealthy servers", "region": "${AWS::Region}", "stat": "Maximum", "period": 60,
+              "metrics": [["AWS/ApplicationELB", "HealthyHostCount", "TargetGroup", "${TgName}", "LoadBalancer", "${AlbName}"], [".", "UnHealthyHostCount", ".", ".", ".", "."]]}},
+            {"type": "metric", "x": 0, "y": 6, "width": 8, "height": 6, "properties": {"title": "Auto Scaling: CPU and servers in service", "region": "${AWS::Region}", "period": 60,
+              "metrics": [["AWS/EC2", "CPUUtilization", "AutoScalingGroupName", "rba-app-asg", {"stat": "Average"}],
+                          ["AWS/AutoScaling", "GroupInServiceInstances", "AutoScalingGroupName", "rba-app-asg", {"stat": "Maximum", "yAxis": "right"}]],
+              "annotations": {"horizontal": [{"label": "scaling target", "value": ${CpuTarget}}]}}},
+            {"type": "metric", "x": 8, "y": 6, "width": 8, "height": 6, "properties": {"title": "Login decisions", "region": "${AWS::Region}", "stat": "Sum", "period": 60,
+              "metrics": [["RBA", "LoginAllow"], [".", "LoginChallenge"], [".", "LoginBlock"], [".", "LoginBadPassword"]]}},
+            {"type": "metric", "x": 16, "y": 6, "width": 8, "height": 6, "properties": {"title": "Model scoring time (ms)", "region": "${AWS::Region}", "period": 60,
+              "metrics": [["RBA", "ModelMs", {"stat": "p50"}], ["...", {"stat": "p95"}]]}},
+            {"type": "metric", "x": 0, "y": 12, "width": 8, "height": 6, "properties": {"title": "Server memory used %", "region": "${AWS::Region}", "stat": "Average", "period": 60,
+              "metrics": [["RBA", "mem_used_percent", "AutoScalingGroupName", "rba-app-asg"]]}},
+            {"type": "metric", "x": 8, "y": 12, "width": 8, "height": 6, "properties": {"title": "DynamoDB reads and writes", "region": "${AWS::Region}", "stat": "Sum", "period": 60,
+              "metrics": [["AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "${AuthTable}"], [".", "ConsumedWriteCapacityUnits", ".", "."]]}},
+            {"type": "alarm", "x": 16, "y": 12, "width": 8, "height": 6, "properties": {"title": "Alarms",
+              "alarms": ["${UnhealthyAlarm.Arn}", "${ErrorsAlarm.Arn}", "${BlockSpikeAlarm.Arn}"]}}
+          ]}
+        - AlbName: !GetAtt Alb.LoadBalancerFullName
+          TgName: !GetAtt AppTg.TargetGroupFullName
+
+Outputs:
+  SiteUrl:
+    Value: !Sub https://${Cdn.DomainName}
+  AlbDns:
+    Value: !GetAtt Alb.DNSName
+  VpcId:
+    Value: !Ref Vpc
+    Export: {Name: rba-vpc}
+  PrivateSubnetA:
+    Value: !Ref PrivateA
+    Export: {Name: rba-private-a}
+  TrainSecurityGroup:
+    Value: !Ref TrainSg
+    Export: {Name: rba-train-sg}
+  TrainInstanceProfile:
+    Value: !Ref TrainProfile
+    Export: {Name: rba-train-profile}
+  AuthTableName:
+    Value: !Ref AuthTable
+    Export: {Name: rba-auth-table}
