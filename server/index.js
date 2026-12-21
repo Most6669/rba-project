@@ -161,6 +161,38 @@ app.post('/api/otp', wrap(async (req, res) => {
   return res.json({ outcome: 'allow', token: await issueSession(o.user_id) });
 }));
 
+// Demo accounts (test panel only). Each user is listed under the outcome the model gave it
+// when the demo data was loaded. The page asks this endpoint which users would still get
+// that outcome right now: the real model scores the user's current history (nothing is
+// stored), so a user whose history has learned the demo context shows as used.
+const SUSPICIOUS = { country: 'RO', asn: '62350', browser: 'Chrome 79.0.3945.192.218', os: 'Mac OS X 10.14.6', device: 'desktop' };
+const DEMO = [
+  { kind: 'allow', title: 'Usually allowed', note: 'test panel off: your real browser', panel: null,
+    users: ['user010', 'user011', 'user013', 'user005', 'user009'] },
+  { kind: 'challenge', title: 'Usually asked for a one-time code', note: 'test panel on: suspicious context', panel: SUSPICIOUS,
+    users: ['user003', 'user006', 'user012', 'user023', 'user055'] },
+  { kind: 'block', title: 'Usually blocked', note: 'test panel on: same suspicious context', panel: SUSPICIOUS,
+    users: ['user085', 'user096', 'user037', 'user040', 'user074'] },
+];
+app.get('/api/demo-users', wrap(async (req, res) => {
+  if (!ALLOW_TEST_PANEL) return res.status(404).end();
+  const real = contextFromRequest({ get: (h) => req.get(h), ip: req.ip, body: {} });
+  const groups = await Promise.all(DEMO.map(async (g) => ({
+    ...g,
+    users: await Promise.all(g.users.map(async (name) => {
+      const email = `${name}@example.com`;
+      const user = await store.user(email);
+      if (!user) return { name, email, outcome: 'missing', ready: false };
+      const ctx = { ...real, ...(g.panel || {}), ts: now() };
+      try {
+        const s = await score({ ...ctx, success: 1 }, await store.history(user.id, ctx.ts));
+        return { name, email, outcome: s.decision, ready: s.decision === g.kind };
+      } catch (e) { return { name, email, outcome: 'unknown', ready: true }; }
+    })),
+  })));
+  res.json({ groups });
+}));
+
 // Test-only hook used by the expiry test: age a challenge (needs ALLOW_TEST_PANEL=1).
 app.post('/api/test/expire-otp', wrap(async (req, res) => {
     if (!ALLOW_TEST_PANEL) return res.status(404).end();
