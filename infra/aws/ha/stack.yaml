@@ -35,10 +35,20 @@ Parameters:
   NatAmi:
     Type: AWS::EC2::Image::Id
     Description: Amazon Linux 2023 arm64 (Parameter Store /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64)
+  EnableCdn:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: >
+      true = CloudFront gives HTTPS and only CloudFront can reach the load balancer.
+      false = the load balancer is open on port 80 (CloudFront needs a verified account).
   CloudFrontPrefixList:
     Type: String
     Default: pl-fab65393
     Description: com.amazonaws.global.cloudfront.origin-facing in eu-north-1.
+
+Conditions:
+  UseCdn: !Equals [!Ref EnableCdn, 'true']
 
 Resources:
   # ---------------- Network ----------------
@@ -135,10 +145,13 @@ Resources:
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupName: rba-alb
-      GroupDescription: Load balancer - HTTP from CloudFront edge servers only
+      GroupDescription: Load balancer - HTTP from CloudFront edge servers (or from anywhere without CloudFront)
       VpcId: !Ref Vpc
       SecurityGroupIngress:
-        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, SourcePrefixListId: !Ref CloudFrontPrefixList}
+        - !If
+          - UseCdn
+          - {IpProtocol: tcp, FromPort: 80, ToPort: 80, SourcePrefixListId: !Ref CloudFrontPrefixList}
+          - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0}
       Tags: [{Key: Name, Value: rba-alb}]
   AppSg:
     Type: AWS::EC2::SecurityGroup
@@ -373,13 +386,15 @@ Resources:
           - ResourceType: instance
             Tags: [{Key: Name, Value: rba-app}]
         UserData:
-          Fn::Base64: !Sub |
-            #!/bin/bash
-            exec > /var/log/rba-setup.log 2>&1
-            export HOME=/root
-            for i in $(seq 30); do git clone -q -b ${RepoBranch} ${RepoUrl} /srv/rba/app && break; sleep 10; done
-            RBA_BUCKET=${Bucket} AWS_REGION=${AWS::Region} TABLE=${AuthTable} LOG_PREFIX=/rba \
-              bash /srv/rba/app/infra/aws/ha/app_boot.sh
+          Fn::Base64: !Sub
+            - |
+              #!/bin/bash
+              exec > /var/log/rba-setup.log 2>&1
+              export HOME=/root
+              for i in $(seq 30); do git clone -q -b ${RepoBranch} ${RepoUrl} /srv/rba/app && break; sleep 10; done
+              RBA_BUCKET=${Bucket} AWS_REGION=${AWS::Region} TABLE=${AuthTable} LOG_PREFIX=/rba PROXY_HOPS=${Hops} \
+                bash /srv/rba/app/infra/aws/ha/app_boot.sh
+            - Hops: !If [UseCdn, '2', '1']   # CloudFront + load balancer, or the load balancer alone
   AppAsg:
     Type: AWS::AutoScaling::AutoScalingGroup
     DependsOn: [PrivateDefault, S3Endpoint, DynamoEndpoint, AppLogGroup]
@@ -409,6 +424,7 @@ Resources:
   # ---------------- CloudFront (HTTPS for the public site) ----------------
   Cdn:
     Type: AWS::CloudFront::Distribution
+    Condition: UseCdn
     Properties:
       DistributionConfig:
         Enabled: true
@@ -564,7 +580,7 @@ Resources:
 
 Outputs:
   SiteUrl:
-    Value: !Sub https://${Cdn.DomainName}
+    Value: !If [UseCdn, !Sub 'https://${Cdn.DomainName}', !Sub 'http://${Alb.DNSName}']
   AlbDns:
     Value: !GetAtt Alb.DNSName
   VpcId:
