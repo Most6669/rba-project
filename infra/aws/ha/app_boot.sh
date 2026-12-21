@@ -84,7 +84,7 @@ After=rba-risk.service
 User=rba
 WorkingDirectory=$APP/server
 Environment=HOST=0.0.0.0 PORT=3000 STORE=dynamodb TABLE=$TABLE AWS_REGION=$AWS_REGION
-Environment=RBA_PARAM_PREFIX=/rba/ TRUST_PROXY_HOPS=${PROXY_HOPS:-2} OTP_LOG=$LOGS/otp.log NODE_NO_WARNINGS=1
+Environment=RBA_PARAM_PREFIX=/rba/ TRUST_PROXY_HOPS=${PROXY_HOPS:-2} PLAIN_HTTP=$([ "${PROXY_HOPS:-2}" = 1 ] && echo 1 || echo 0) OTP_LOG=$LOGS/otp.log NODE_NO_WARNINGS=1
 ExecStart=/usr/bin/node index.js
 StandardOutput=append:$LOGS/auth.log
 StandardError=append:$LOGS/auth.log

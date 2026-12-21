@@ -94,7 +94,13 @@ const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
 const app = express();
 // Proxies in front of Express that add X-Forwarded-For: Nginx (1), or CloudFront + load balancer + Nginx (3).
 app.set('trust proxy', process.env.TRUST_PROXY_HOPS ? +process.env.TRUST_PROXY_HOPS : 'loopback');
-app.use(helmet());
+// Over plain HTTP (load balancer without CloudFront) the browser must not be told to switch
+// every request to HTTPS, or the page loads blank. PLAIN_HTTP=1 turns those two headers off.
+const PLAIN_HTTP = process.env.PLAIN_HTTP === '1';
+app.use(helmet(PLAIN_HTTP ? {
+  strictTransportSecurity: false,
+  contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } },
+} : {}));
 app.use(express.json({ limit: '10kb' }));
 app.use('/api/', rateLimit({ windowMs: 60_000, limit: () => ipMax, standardHeaders: 'draft-7', legacyHeaders: false }));
 
