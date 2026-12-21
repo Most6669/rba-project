@@ -53,9 +53,11 @@ done
 
 # 5. Demo users for the live app, from the test split (users never seen in training).
 echo "== seed demo users into DynamoDB"
+set +x   # keep the password out of the log
 SEED_PASSWORD=$($PY -c "import boto3; print(boto3.client('ssm', region_name='$AWS_REGION').get_parameter(Name='/rba/demo-password', WithDecryption=True)['Parameter']['Value'])")
 SEED_PASSWORD="$SEED_PASSWORD" $PY "$APP/server/seed.py" --test-parquet "$W/test.parquet" \
   --model-bundle "$W/proposed.joblib" --db "$W/rba.db" --holdout "$W/holdout.json"
+unset SEED_PASSWORD; set -x
 $PY "$APP/server/seed_dynamo.py" --db "$W/rba.db" --table "$TABLE" --region "$AWS_REGION"
 for f in holdout.json ato_demo.json; do $PY -c "import s3util; s3util.upload('$W/$f', 'results/ec2/$f')"; done
 echo "== done"
