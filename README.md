@@ -1,10 +1,12 @@
 # Risk-adaptive authentication (CS489 Phase 2)
 
-React + Express + Flask risk API + SQLite on one EC2 instance, with S3 for the
-dataset and models and an IAM role for access. A login with the right password
+React + Express + Flask risk API. On AWS it runs on an Auto Scaling group behind a
+load balancer, with DynamoDB for accounts and login history, S3 for the dataset and
+models, and IAM roles for access (see "On AWS"). Locally it runs on SQLite. A login with the right password
 is scored by a LightGBM model on behaviour-change features and is allowed,
 challenged with a one-time code, or blocked.
 
+Local / single-server layout:
 ```
 browser --HTTPS--> Nginx --/api--> Express (127.0.0.1:3000) --> Flask/Gunicorn (127.0.0.1:5000)
                      |                  |  SQLite (users, logins, otps)        |  model from s3://<bucket>/models/
@@ -19,11 +21,13 @@ browser --HTTPS--> Nginx --/api--> Express (127.0.0.1:3000) --> Flask/Gunicorn (
 | `ml/train.py` | CV tuning, baseline vs proposed (5 seeds), thresholds, models/ + metrics.json |
 | `ml/eval_cv.py` | 5x5 repeated grouped CV with Wilcoxon test |
 | `ml/api.py` | Flask risk API (`POST /score`, `GET /health`) |
-| `server/index.js`, `server/seed.py` | Express auth backend, SQLite seeding from the test split |
+| `server/index.js`, `server/store.js` | Express auth backend; storage in SQLite or DynamoDB |
+| `server/seed.py`, `server/seed_dynamo.py`, `server/reset_dynamo.py` | demo users from the test split; DynamoDB copy and reset |
 | `web/` | React sign-in page with test panel |
 | `infra/` | IAM policies, Nginx config, local S3/IAM mock |
-| `infra/aws/` | scripts that create the AWS resources and set up the server |
-| `tests/` | replay parity, scenarios, security checks, Locust load test, figures |
+| `infra/aws/` | first single-server deployment scripts |
+| `infra/aws/ha/` | final deployment: CloudFormation templates and boot scripts |
+| `tests/` | replay parity, scenarios, security checks, load tests (`load_alb.py` for the load balancer), live smoke test, figures |
 | `results/` | outputs of the test runs |
 
 ## Run locally (S3/IAM mocked with moto)
@@ -46,26 +50,42 @@ tests/security_checks.sh
 HOLDOUT=server/holdout.json CREDS=infra/.mock-creds/rba-ec2-role.env tests/loadtest.sh
 ```
 
-## On AWS
-Runs on one `t3.micro` (Ubuntu 24.04) with a fixed IP, one private S3 bucket and
-the role `rba-ec2-role`. boto3 uses the role, so no AWS keys are on the server.
-There is no SSH: the server is managed through AWS Systems Manager.
+## On AWS (final deployment, `infra/aws/ha/`)
+Everything is built with CloudFormation in `eu-north-1` (Stockholm):
 
-1. `aws login --region eu-north-1`, then `infra/aws/provision.sh` creates the
-   bucket, role, firewall (ports 80 and 443 only) and instance, and prints their names.
-2. Run `ml/preprocess.py` and `ml/train.py`. The bucket needs
-   `processed/test.parquet` and `models/proposed.joblib`.
-3. On the server (EC2 console > Connect > Session Manager), as root:
-   ```bash
-   git clone https://github.com/Most6669/rba-project.git /srv/rba/app
-   RBA_BUCKET=<bucket> AWS_REGION=eu-north-1 PUBLIC_HOST=<a-b-c-d>.sslip.io bash /srv/rba/app/infra/aws/setup_server.sh
-   ```
-   It installs everything, seeds the demo users, starts the services and gets a
-   Let's Encrypt certificate. To update, run `git pull` there and then the script again.
+| Stack | Template | What it creates |
+| --- | --- | --- |
+| `rba` | `stack.yaml` | VPC 10.20.0.0/16 with a public and a private subnet in each of 2 Availability Zones, internet gateway, NAT gateway, S3 and DynamoDB gateway endpoints; Application Load Balancer `rba-alb`; Auto Scaling group `rba-app-asg` (2 to 4 `t3.micro` servers in the private subnets, target 50% CPU); DynamoDB table `rba-auth`; SSM parameters; IAM roles `rba-app-role` and `rba-train-role`; CloudWatch log groups, metric filters, alarms and the `rba` dashboard |
+| `rba-train` | `train.yaml` | one `m7i-flex.large` in a private subnet that downloads the dataset to S3 `raw/`, runs preprocessing, training and repeated CV, writes `processed/`, `models/` and `results/ec2/`, seeds DynamoDB, then terminates itself |
+| `rba-team` | `team.yaml` | read-only IAM users for the 4 team members (no access keys) |
 
-The demo password is in `/root/rba-demo-password` and one-time codes are in
-`/var/lib/rba/otp.log`, both on the server only. Keep `ALLOW_TEST_PANEL` off
-outside demos: it lets anyone fake their login context.
+```
+browser --HTTP--> ALB (public subnets) --> Express :3000 + Flask risk API (private subnets, Auto Scaling)
+                                              |-- DynamoDB rba-auth (users, login history, codes, sessions)
+                                              |-- S3 models/ (loaded at start) and deploy/ (React build)
+                                              +-- CloudWatch logs and metrics, SSM parameters
+```
+
+Deploy (needs the AWS CLI signed in to the account):
+```bash
+infra/aws/ha/deploy.sh train      # one-off training run, results in s3://<bucket>/results/ec2/
+infra/aws/ha/deploy.sh            # the app stack
+aws cloudformation deploy --stack-name rba-team --template-file infra/aws/ha/team.yaml --capabilities CAPABILITY_NAMED_IAM
+python tests/smoke.py --base http://<alb-dns> --otp-cmd '<command that prints the latest code>'
+python tests/load_alb.py --base http://<alb-dns> --threads 48 --minutes 15   # scaling test
+```
+The servers have no SSH and no AWS keys: they use the instance role, and each
+server installs itself at boot with `app_boot.sh`. The demo password is the
+encrypted SSM parameter `/rba/demo-password`, and one-time codes go to the
+CloudWatch log group `/rba/otp`. `/rba/test-panel` turns the test panel and the
+demo account list on or off; keep it off outside demos, because it lets anyone
+fake their login context.
+
+Results of the deployed run: `results/ec2/` in the bucket, scaling evidence in
+the CloudWatch dashboard `rba` and the Auto Scaling activity history.
+
+The first, single-server version (`infra/aws/provision.sh` and
+`setup_server.sh`: one EC2 with Nginx, SQLite and Let's Encrypt) is kept for reference.
 
 ## Dataset
 Wiefling et al., "Login Data Set for Risk-Based Authentication", Zenodo record
