@@ -11,3 +11,14 @@ legend { color: #b26b00; font-size: 13px; }
 .result { margin-top: 20px; padding: 14px; border-radius: 8px; }
 .result.allow { background: #e6f4ea; } .result.challenge { background: #fef7e0; } .result.block, .result.error { background: #fce8e6; }
 .result h2 { margin: 0 0 6px; font-size: 18px; } table { font-size: 13px; } td { padding: 2px 8px; }
+
+.demo { border: 1px dashed #b26b00; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; background: #fffaf2; }
+.demo h2 { font-size: 15px; margin: 0 0 4px; } .demo h2 span { font-weight: normal; color: #8a5a00; font-size: 13px; }
+.demo p { font-size: 12px; color: #555; margin: 0 0 8px; }
+.demo .group { margin: 6px 0; font-size: 13px; } .demo small { color: #666; }
+.demo .users { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.demo .users button { padding: 3px 8px; font-size: 12px; background: #eee; color: #333; }
+.demo .allow .users button { border-left: 3px solid #2e7d32; } .demo .challenge .users button { border-left: 3px solid #b26b00; }
+.demo .block .users button { border-left: 3px solid #c62828; }
+.demo .users button.on { background: #1f4e79; color: #fff; }
+.demo .users button:disabled { opacity: .45; cursor: not-allowed; text-decoration: line-through; }

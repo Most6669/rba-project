@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const PRESETS = {
   none: {},
@@ -24,6 +24,16 @@ export default function App() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // Demo list (test panel only): which demo users still give their listed outcome, from the server.
+  const [demo, setDemo] = useState(null);
+  const loadDemo = () => fetch('/api/demo-users').then((r) => (r.ok ? r.json() : null)).then((d) => setDemo(d?.groups || null)).catch(() => {});
+  useEffect(() => { loadDemo(); }, []);
+  const pick = (g, u) => {
+    setEmail(`${u}@example.com`); setResult(null); setChallenge(null); setCode('');
+    setPanel(!!g.panel);
+    setTest({ country: '', asn: '', browser: '', os: '', device: '', rtt: '', ip: '', ...(g.panel || {}) });
+  };
+
   const setField = (k) => (e) => setTest({ ...test, [k]: e.target.value });
   const applyPreset = (p) => setTest({ ...test, country: '', asn: '', browser: '', os: '', device: '', ...PRESETS[p] });
 
@@ -33,6 +43,7 @@ export default function App() {
     const { status, data } = await post('/api/login', { email, password, ...(panel ? { test: t } : {}) });
     setBusy(false); setResult({ status, ...data });
     if (data.outcome === 'challenge') setChallenge(data.challengeId);
+    loadDemo();
   }
   async function verify(e) {
     e.preventDefault();
@@ -48,6 +59,25 @@ export default function App() {
     <main>
       <h1>Sign in</h1>
       <p className="sub">Risk-adaptive authentication prototype (CS489)</p>
+      {demo && (
+        <section className="demo">
+          <h2>Demo accounts <span>(testing only)</span></h2>
+          <p>Pick a user to fill in the email and the test panel, then type the demo password and press Sign in. The model makes the decision.
+            Greyed-out users would no longer get that outcome, because their login history has learned the demo context.</p>
+          {demo.map((g) => (
+            <div key={g.kind} className={`group ${g.kind}`}>
+              <b>{g.title}</b> <small>{g.note}</small>
+              <div className="users">
+                {g.users.map((u) => (
+                  <button type="button" key={u.name} disabled={!u.ready} title={u.ready ? '' : `now: ${u.outcome}`}
+                    className={email === u.email ? 'on' : ''} onClick={() => pick(g, u.name)}>{u.name}{u.ready ? '' : ' (used)'}</button>
+                ))}
+                {g.users.every((u) => !u.ready) && <small>all used: ask for a reset</small>}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
       <form onSubmit={login}>
         <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" /></label>
         <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" /></label>
